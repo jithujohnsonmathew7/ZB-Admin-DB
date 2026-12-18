@@ -49,6 +49,7 @@
     scheduleSlot: '',
     notice: { title: '', body: '', category: 'promotions', audience: 'users', result: '' },
     banner: { imageUrl: '', linkUrl: '', updatedAt: '', preview: '', pending: '', warning: '', result: '', fileName: '' },
+    ordering: { instantOrdersEnabled: true, scheduledOrdersEnabled: true },
     filters: {
       orders: { status: '', area: '', waste: '', size: '', date: '', pickup: 'normal' },
       riders: { status: '', area: '', vehicle: '' },
@@ -406,6 +407,17 @@
       });
     },
     removeBanner: function () { return request('/admin/home-banner', { method: 'DELETE', success: 'Banner removed' }); },
+    orderAvailability: function () { return request('/admin/order-availability'); },
+    setOrderAvailability: function (body) {
+      var instant = Object.prototype.hasOwnProperty.call(body, 'instantOrdersEnabled');
+      var on = instant ? body.instantOrdersEnabled : body.scheduledOrdersEnabled;
+      var label = instant ? 'Instant orders' : 'Scheduled orders';
+      return request('/admin/order-availability', {
+        method: 'PUT',
+        success: on ? label + ' enabled' : label + ' disabled. Customers will see Surge Hour.',
+        body: body,
+      });
+    },
   };
 
   function icon(name) {
@@ -548,7 +560,7 @@
   async function loadAll() {
     state.error = '';
     try {
-      var packed = await Promise.all([api.riders(), api.users(), api.orders(), api.available(), api.homeBanner().catch(function () { return null; })]);
+      var packed = await Promise.all([api.riders(), api.users(), api.orders(), api.available(), api.homeBanner().catch(function () { return null; }), api.orderAvailability().catch(function () { return null; })]);
       state.riders = packed[0] || [];
       state.users = packed[1] || [];
       state.orders = (packed[2] || []).map(enrich);
@@ -557,6 +569,10 @@
         state.banner.imageUrl = packed[4].imageUrl || '';
         state.banner.linkUrl = packed[4].linkUrl || state.banner.linkUrl || '';
         state.banner.updatedAt = packed[4].updatedAt || '';
+      }
+      if (packed[5]) {
+        state.ordering.instantOrdersEnabled = packed[5].instantOrdersEnabled !== false;
+        state.ordering.scheduledOrdersEnabled = packed[5].scheduledOrdersEnabled !== false;
       }
     } catch (err) {
       if (err.status === 401 || err.status === 403) clearSession();
@@ -722,9 +738,23 @@
     return '<div class="card" style="margin-bottom:16px"><h3>Scheduled for ' + esc(selectedDateLabel()) + '</h3><table class="table"><thead>' + head + '</thead><tbody>' + scheduledRows(due) + '</tbody></table></div>' +
       (upcoming.length ? '<div class="card" style="margin-bottom:16px"><h3>Coming up</h3><table class="table"><thead>' + head + '</thead><tbody>' + scheduledRows(upcoming) + '</tbody></table></div>' : '');
   }
+  function orderPauseHtml() {
+    function row(id, title, sub, on) {
+      return '<div class="pause-row"><div><b>' + title + '</b><span>' + sub + '</span></div>' +
+        '<span class="pause-state ' + (on ? 'on' : 'off') + '">' + (on ? 'Enabled' : 'Disabled') + '</span>' +
+        '<button class="btn ' + (on ? 'btn-danger' : 'btn-primary') + '" id="' + id + '"' + (state.busy ? ' disabled' : '') + '>' +
+        (on ? 'Disable' : 'Enable') + '</button></div>';
+    }
+    return '<div class="card" style="margin-bottom:16px"><h3 style="margin:0 0 4px">Order placement</h3>' +
+      '<p class="pause-note">Disable instant or scheduled orders when riders are busy. Customers see the Surge Hour screen.</p>' +
+      row('toggle-instant', 'Instant orders', 'Book Now', state.ordering.instantOrdersEnabled !== false) +
+      row('toggle-scheduled', 'Scheduled orders', 'Schedule Later', state.ordering.scheduledOrdersEnabled !== false) +
+      '</div>';
+  }
   function dashboardHtml() {
     var k = kpi();
-    return '<div style="display:flex;justify-content:flex-end;margin-bottom:12px"><label class="date-chip date-picker" id="date-picker" title="Choose date">' +
+    return orderPauseHtml() +
+      '<div style="display:flex;justify-content:flex-end;margin-bottom:12px"><label class="date-chip date-picker" id="date-picker" title="Choose date">' +
       '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>' +
       '<input type="date" id="dash-date" value="' + esc(state.selectedDate) + '"></label></div>' +
       statRow([
@@ -1158,6 +1188,22 @@
     function logout() { clearSession(); state.error = ''; render(); }
     var logoutBtn = document.getElementById('logout');
     if (logoutBtn) logoutBtn.onclick = logout;
+    var toggleInstant = document.getElementById('toggle-instant');
+    if (toggleInstant) toggleInstant.onclick = function () {
+      api.setOrderAvailability({ instantOrdersEnabled: state.ordering.instantOrdersEnabled === false }).then(function (saved) {
+        state.ordering.instantOrdersEnabled = saved.instantOrdersEnabled !== false;
+        state.ordering.scheduledOrdersEnabled = saved.scheduledOrdersEnabled !== false;
+        render();
+      }).catch(function (err) { state.error = err.message; render(); });
+    };
+    var toggleScheduled = document.getElementById('toggle-scheduled');
+    if (toggleScheduled) toggleScheduled.onclick = function () {
+      api.setOrderAvailability({ scheduledOrdersEnabled: state.ordering.scheduledOrdersEnabled === false }).then(function (saved) {
+        state.ordering.instantOrdersEnabled = saved.instantOrdersEnabled !== false;
+        state.ordering.scheduledOrdersEnabled = saved.scheduledOrdersEnabled !== false;
+        render();
+      }).catch(function (err) { state.error = err.message; render(); });
+    };
     var dashDate = document.getElementById('dash-date');
     var datePicker = document.getElementById('date-picker');
     if (dashDate) {

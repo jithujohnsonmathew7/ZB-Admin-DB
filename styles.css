@@ -178,6 +178,14 @@ body {
   padding: 16px;
   box-shadow: 0 6px 16px rgba(12, 59, 36, 0.04);
 }
+.pause-note { margin: 0 0 4px; color: var(--muted); font-size: 13px; }
+.pause-row { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); }
+.pause-row div { flex: 1; }
+.pause-row b { display: block; }
+.pause-row div span { color: var(--muted); font-size: 12px; }
+.pause-state { font-weight: 800; font-size: 12px; min-width: 72px; text-align: right; }
+.pause-state.on { color: var(--primary); }
+.pause-state.off { color: var(--red); }
 .toolbar, .filters {
   display: flex;
   flex-wrap: wrap;
